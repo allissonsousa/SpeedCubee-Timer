@@ -1,0 +1,14 @@
+/*cores do site: para mudar o visual do site, mexa aqui*/
+:root {
+  --fundo-topo: #05070c;
+  --fundo-base: #0b1524;
+  --superficie: #0a111c;
+  --texto: #e6edf3;
+  --texto-suave: #93a4b5;
+  --neon: #4fd1d9;
+  --linha: rgba(147, 164, 181, 0.25);
+  --linha-neon: rgba(79, 209, 217, 0.45);
+  --realce: rgba(79, 209, 217, 0.1);
+  --brilho: 0 0 24px rgba(79, 209, 217, 0.12);
+  --perigo: #f09a9a;
+}

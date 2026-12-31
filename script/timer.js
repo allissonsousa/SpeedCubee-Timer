@@ -1,206 +1,266 @@
-import("ordem");
-let cronometro = null;
+// Todos os tempos são guardados em milissegundos; só viram texto na hora de exibir.
+const tempos = [];
+let cronometro = null; // id do setInterval enquanto o tempo está rodando
 let tempoInicial = 0;
-let tempoDecorrido = 0;
-let Tabela = [];
-let item = "";
-let soma = 0;
-let decorre = 0;
-let media = 0;
-let strnumero = "";
-let cont = 0;
-//isso aqui ta uma gambiarra do kr tenho q arrumar ta feio
+let recordeAtual = null;
 
-function atualizarTempo() {
-  //funçao do cronometro que conta o tempo e atualiza os digitos do relogio na tela
-  const agora = Date.now();
-  const tempoAtual = tempoDecorrido + (cronometro ? agora - tempoInicial : 0);
+//---- Formatação
 
-  const minutos = String(Math.floor(tempoAtual / 60000)).padStart(1, "0");
-  const segundos = String(Math.floor((tempoAtual % 60000) / 1000)).padStart(
-    1,
-    "0"
-  );
-  const milissegundos = String(Math.floor((tempoAtual % 1000) / 10)).padStart(
-    2,
-    "0"
-  ); // centésimos
-
-  if (minutos == "0" && segundos == "0" && milissegundos == "00") {
-    tempoFinal = "";
-    milifinal = "";
-  } else if (minutos == "0") {
-    tempoFinal = `${segundos}.`;
-    milifinal = milissegundos;
-  } else {
-    milifinal = milissegundos;
-    tempoFinal = `${minutos}:${segundos}.`; //gambiarra pra mostrar só as casas de unidades que contem valor
-  }
-
-  itemnumerado = `${minutos}${segundos}${milissegundos}`;
-  itemnumerado2 = `${minutos}${segundos}.${milissegundos}`;
-  item = `${tempoFinal}${milissegundos}`;
-  document.getElementById("tempo").textContent = tempoFinal;
-  document.getElementById("milisec").textContent = milifinal;
+// Separa os centésimos porque eles aparecem menores na tela
+function partesDoTempo(ms) {
+  const minutos = Math.floor(ms / 60000);
+  const segundos = Math.floor((ms % 60000) / 1000);
+  const centesimos = String(Math.floor((ms % 1000) / 10)).padStart(2, "0");
+  const inteiro =
+    minutos > 0
+      ? `${minutos}:${String(segundos).padStart(2, "0")}.`
+      : `${segundos}.`;
+  return { inteiro, centesimos };
 }
 
-//Função responsavel por omitir a ordem de embaralhamento da tela
-
-function someApareceCodigo() {
-  let codigo = document.getElementById("random");
-  if (codigo != null) {
-    codigo.textContent = "";
-  }
+function formatarTempo(ms) {
+  const { inteiro, centesimos } = partesDoTempo(ms);
+  return `${inteiro}${centesimos}${ms < 60000 ? " s" : ""}`;
 }
 
-//Função que inicia o cronometro e omite o codigo na tela
+function mostrarTempo(ms) {
+  const { inteiro, centesimos } = partesDoTempo(ms);
+  document.getElementById("tempo").textContent = inteiro;
+  document.getElementById("milisec").textContent = centesimos;
+}
+
+//---- Cronometro
 
 function iniciar() {
   if (cronometro) return;
-  tempoInicial = Date.now();
-  cronometro = setInterval(atualizarTempo, 10);
-  someApareceCodigo();
+  tempoInicial = performance.now();
+  cronometro = setInterval(
+    () => mostrarTempo(performance.now() - tempoInicial),
+    10
+  );
+  mostrarTempo(0);
+  // esconde a ordem de embaralhamento e a dica enquanto o tempo roda
+  document.getElementById("random").textContent = "";
+  document.getElementById("dica").classList.add("escondido");
 }
 
-//Função responsavel por pausar o tempo, e chamar a funçao q adiciona divs ao campo que contem os tempos do usuário
-
-function pausar() {
+function parar() {
   if (!cronometro) return;
+  // arredonda para centésimos, igual ao que aparece na tela
+  const tempoFinal = Math.floor((performance.now() - tempoInicial) / 10) * 10;
   clearInterval(cronometro);
-  tempoDecorrido += Date.now() - tempoInicial;
   cronometro = null;
-  decorre = tempoDecorrido;
-  adicionarDiv();
-}
 
-//Função que limpa o tempo exibido na tela e incrementa o valor do tempo ao calculo da media dos tempos
-
-function resetar() {
-  pausar();
-  atualizarTempo();
-  let mediaValores = parseFloat(itemnumerado2);
-  cont += 1;
-  soma += mediaValores;
-  media = soma / cont;
-  tempoDecorrido = 0;
-  document.getElementById("media").textContent = `${media.toFixed(2)} sec`;
+  mostrarTempo(tempoFinal);
+  document.getElementById("dica").classList.remove("escondido");
+  registrarTempo(tempoFinal);
   ordem();
-  adicionarRecordes();
 }
 
-// Inicia a exibição com 00:00:00
-atualizarTempo();
+//---- Salvamento no navegador (localStorage)
+// Só a lista de tempos é salva; média e recordes são recalculados a partir dela.
 
-// 🧠 Mapeamento de teclas para funções
-const teclasFuncoes = {
-  " ": () => {
-    // espaço
-    if (cronometro) {
-      pausar();
-      resetar();
-    } else {
-      iniciar();
+const CHAVE_TEMPOS = "speedcubee-tempos";
+
+function salvarTempos() {
+  try {
+    localStorage.setItem(CHAVE_TEMPOS, JSON.stringify(tempos));
+  } catch {
+    avisar("Não foi possível salvar seu tempo neste navegador.");
+  }
+}
+
+function carregarTempos() {
+  try {
+    const salvos = JSON.parse(localStorage.getItem(CHAVE_TEMPOS));
+    if (!Array.isArray(salvos)) return;
+    salvos.filter((ms) => Number.isFinite(ms) && ms >= 0).forEach(adicionarTempo);
+  } catch {
+    // sem acesso ao localStorage ou dado corrompido: começa com a lista vazia
+  }
+}
+
+//---- Tempos, média e recordes
+
+// Registra uma solve nova: atualiza a tela, avisa se for recorde e salva
+function registrarTempo(ms) {
+  const primeiro = tempos.length === 0;
+  const bateuRecorde = adicionarTempo(ms);
+  if (primeiro) {
+    avisar("Parabéns por iniciar seu treino, continue com essa determinação!");
+  } else if (bateuRecorde) {
+    avisar(sortear(MENSAGENS_RECORDE));
+  }
+  salvarTempos();
+}
+
+// Coloca o tempo na lista, na média e nos recordes. Retorna true se for recorde
+function adicionarTempo(ms) {
+  tempos.push(ms);
+
+  document.getElementById("tempos").prepend(criarItemTempo(ms)); // mais recente primeiro
+  document.getElementById("limpar").hidden = false;
+
+  const media = tempos.reduce((soma, tempo) => soma + tempo, 0) / tempos.length;
+  document.getElementById("media").textContent = formatarTempo(media);
+
+  return verificarRecorde(ms);
+}
+
+function verificarRecorde(ms) {
+  if (recordeAtual !== null && ms >= recordeAtual) return false;
+
+  if (recordeAtual !== null) {
+    document.getElementById("recordeantigo").textContent =
+      formatarTempo(recordeAtual);
+  }
+  recordeAtual = ms;
+  document.getElementById("recordeatual").textContent = formatarTempo(ms);
+  return true;
+}
+
+//---- Apagar tempos
+
+// Pede um segundo clique antes de apagar, para não perder um tempo sem querer
+function confirmarNoSegundoClique(botao, textoConfirmar, acao) {
+  const textoOriginal = botao.textContent;
+  let temporizador = null;
+
+  function cancelar() {
+    clearTimeout(temporizador);
+    botao.textContent = textoOriginal;
+    botao.classList.remove("confirmando");
+  }
+
+  botao.addEventListener("click", () => {
+    if (botao.classList.contains("confirmando")) {
+      cancelar();
+      acao();
+      return;
     }
-  },
-};
+    botao.textContent = textoConfirmar;
+    botao.classList.add("confirmando");
+    temporizador = setTimeout(cancelar, 3000);
+  });
+}
 
-// 🎯 Ouvinte genérico de teclado para cima
+function criarItemTempo(ms) {
+  const item = document.createElement("div");
+  item.classList.add("dados");
 
-document.addEventListener("keyup", function (event) {
-  const tecla = event.key.toUpperCase();
-  if (teclasFuncoes[tecla]) {
-    event.preventDefault(); // evitar ações padrão (como rolagem)
-    teclasFuncoes[tecla]();
+  const texto = document.createElement("span");
+  texto.textContent = formatarTempo(ms);
+
+  const botao = document.createElement("button");
+  botao.type = "button";
+  botao.classList.add("apagar");
+  botao.textContent = "×";
+  botao.title = `Apagar ${formatarTempo(ms)}`;
+  confirmarNoSegundoClique(botao, "Apagar?", () => apagarTempo(item));
+
+  item.append(texto, botao);
+  return item;
+}
+
+function apagarTempo(item) {
+  // a tela mostra do mais recente para o mais antigo, o contrário do array
+  const posicao = [...item.parentElement.children].indexOf(item);
+  tempos.splice(tempos.length - 1 - posicao, 1);
+  recalcularTudo();
+  salvarTempos();
+}
+
+function limparTempos() {
+  tempos.length = 0;
+  recalcularTudo();
+  salvarTempos();
+}
+
+// Refaz lista, média e recordes, já que o tempo apagado podia ser o recorde
+function recalcularTudo() {
+  const restantes = tempos.splice(0);
+  recordeAtual = null;
+  document.getElementById("tempos").replaceChildren();
+  document.getElementById("limpar").hidden = true;
+  ["media", "recordeatual", "recordeantigo"].forEach((id) => {
+    document.getElementById(id).textContent = "--";
+  });
+  restantes.forEach(adicionarTempo);
+}
+
+//---- Avisos
+
+const MENSAGENS_RECORDE = [
+  "Parabéns, você bateu seu recorde antigo, continue assim 😉🤙",
+  "Você atingiu um novo recorde, parabéns velocista 😁🤝",
+  "Parece que as coisas estão ficando quentes por aqui 🥵, parabéns pelo seu novo recorde! 😉",
+  "Isso que eu chamo de mãos mágicas, você atingiu um novo melhor tempo 😉🤙",
+  "Seu esforço está sendo compensado, você atingiu um novo marco e diminuiu seu recorde!! 😎",
+];
+
+let temporizadorAviso = null;
+
+// Mostra a mensagem na própria página, sem travar o cronometro como o alert fazia
+function avisar(mensagem) {
+  const aviso = document.getElementById("aviso");
+  aviso.textContent = mensagem;
+  aviso.classList.add("visivel");
+  clearTimeout(temporizadorAviso);
+  temporizadorAviso = setTimeout(() => aviso.classList.remove("visivel"), 4000);
+}
+
+//---- Controles
+// O tempo para no instante em que a tecla/tela é pressionada e só inicia ao soltar.
+
+let ignorarSoltar = false; // o soltar que vem logo depois de parar não pode reiniciar
+let ignorarClique = false;
+
+document.addEventListener("keydown", (event) => {
+  if (event.key !== " ") return;
+  if (cronometro) {
+    event.preventDefault();
+    ignorarSoltar = true;
+    parar();
+  } else if (!event.target.closest("button, a")) {
+    event.preventDefault(); // evita a rolagem da página
   }
 });
 
-// 🎯 Ouvinte genérico de teclado para baixo segurando
+document.addEventListener("keyup", (event) => {
+  if (event.key !== " ") return;
+  if (ignorarSoltar) {
+    event.preventDefault();
+    ignorarSoltar = false;
+    return;
+  }
+  // com um botão em foco, o espaço aciona o botão e não o cronometro
+  if (artigoAberto() || menuAberto() || event.target.closest("button, a")) return;
+  iniciar();
+});
 
+const areaCronometro = document.getElementById("cronometro");
 
+areaCronometro.addEventListener("pointerdown", () => {
+  ignorarClique = cronometro !== null;
+  parar();
+});
 
-///Fazendo a parte do controle do timer no celular
-
-function tocar() {
-  if (cronometro) {
-    pausar();
-    resetar();
+areaCronometro.addEventListener("click", () => {
+  if (ignorarClique) {
+    ignorarClique = false;
+  } else if (menuAberto()) {
+    alternaMenu(false); // tocar fora do menu só fecha ele
   } else {
     iniciar();
   }
-}
+});
 
-// Função que armazena todos os tempos criando divs
+confirmarNoSegundoClique(
+  document.getElementById("limpar"),
+  "Apagar todos os tempos?",
+  limparTempos
+);
 
-function adicionarDiv() {
-  var pai = document.getElementById("tempos");
-  var filho = document.createElement("div");
-  filho.textContent = `${item} sec`;
-  filho.classList.add("dados");
-  pai.appendChild(filho);
-}
-
-//Criação da função para substituir o recorde antigo pelo novo
-//Função que verifica qual é o novo recorde e qual é o antigo recorde
-let atual = [];
-let antigo = [];
-let stratual = [];
-let strantigo = [];
-let contar = null;
-
-function adicionarRecordes() {
-  const record = document.getElementById("recordeatual");
-  const lastrec = document.getElementById("recordeantigo");
-  const numerado = parseInt(itemnumerado);
-
-  if (contar == null) {
-    atual.push(numerado);
-    stratual.push(item);
-    record.textContent = `${stratual} sec`;
-    contar = 1;
-    primeirorecorde();
-  } else {
-    if (atual[0] > numerado) {
-      antigo.length = 0;
-      antigo.push(atual[0]);
-      atual.length = 0;
-      atual.push(numerado);
-
-      strantigo.length = 0;
-      strantigo.push(stratual[0]);
-      stratual.length = 0;
-      stratual.push(item);
-      record.textContent = `${stratual} sec`;
-      lastrec.textContent = `${strantigo} sec`;
-
-      quebrarecorde();
-    }
-  }
-}
-
-//adicção de um emitidor de mensagens que sera chamado pela função que monitora a mudança nos recordes
-
-function primeirorecorde() {
-  alert("parabens por iniciar seu treino, continue com essa determinação");
-}
-
-function quebrarecorde() {
-  const mensagens = [
-    "Parabéns, voce bateu seu recorde antigo, continue assim 😉🤙 ",
-    "Você atingiu um novo recorde, parabéns velocista 😁🤝",
-    "Parece que as coisas estão ficando quentes por aqui 🥵, parabéns pelo seu novo recorde!😉",
-    "Isso que eu chamo de mãos magicas, você atingiu um novo melhor tempo 😉🤙 ",
-    "Seu esforço está sendo compensado, você atingiu um novo marco e diminuiu seu recorde!!😎 ",
-  ];
-  indice = Math.floor(Math.random() * 5);
-  alert(mensagens[indice]);
-}
-
-function monitoramedias() {
-  if (desempenho == melhorando) {
-    alert("Sua média tem melhorando constantemente !! Continue assim 😁🤝 ");
-  } else if (desempenho == piorando) {
-    alert(
-      "Sua média está caindo, talvez seja melhor você dar uma olhadas nas dicas de permutação no menu de acesso 🖋️📖 "
-    );
-  }
-}
+carregarTempos();
+mostrarTempo(0);
+ordem();

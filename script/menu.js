@@ -1,95 +1,50 @@
+// Controla o menu e os artigos (tempos, média e recordes).
+// O menu nunca fica aberto junto com um artigo, e só um artigo aparece por vez.
 
-//todas as funções abaixo sao responsaveis por controlar o surgimento de cada uma de suas divs especificamente
-// tanto artigo, quanto menu fecham ou abrem simultaneamente, sendo q o menu nunca deve ficar aberto junto como artigo
-
-function surgeMedia() {
-  function media() {
-    const artigo = document.getElementById("anotacaomedia");
-    const tempo = document.getElementById("cronometro");
-    if (artigo.classList.contains("artigosome")) {
-      artigo.classList.add("artigoaparece");
-      artigo.classList.remove("artigosome");
-      function some() {
-        tempo.style.display = "none";
-      }
-      setTimeout(some, 300);
-    }
-  }
-
-  fechaArtigo();
-  abreFecha();
-  setTimeout(media, 200);
+function menuAberto() {
+  return document.getElementById("menuItens").classList.contains("menuaparece");
 }
 
-function surgeTempos() {
-  function tempos() {
-    const artigo = document.getElementById("anotacaotempo");
-    const tempo = document.getElementById("cronometro");
-    if (artigo.classList.contains("artigosome")) {
-      artigo.style.display = "flex";
-      artigo.classList.add("artigoaparece");
-      artigo.classList.remove("artigosome");
-      function some() {
-        tempo.style.display = "none";
-      }
-      setTimeout(some, 300);
-    }
-  }
-
-  fechaArtigo();
-  abreFecha();
-  setTimeout(tempos, 200);
+function artigoAberto() {
+  return document.querySelector(".artigoaparece") !== null;
 }
 
-function surgeRecordes() {
-  function record() {
-    const artigo = document.getElementById("anotacaorecordes");
-    const tempo = document.getElementById("cronometro");
-    if (artigo.classList.contains("artigosome")) {
-      artigo.style.display = "flex";
-      artigo.classList.add("artigoaparece");
-      artigo.classList.remove("artigosome");
-      function some() {
-        tempo.style.display = "none";
-      }
-      setTimeout(some, 300);
-    }
-  }
-  fechaArtigo();
-  abreFecha();
-  setTimeout(record, 200);
-}
-
-
-//----
-
-// Função por fechar o artigo que esta aberto
-function fechaArtigo() {
-  const artigomedia = document.getElementsByClassName("artigoaparece");
-  for (let i = 0; i < artigomedia.length; i++) {
-    artigomedia[i].classList.add("artigosome");
-    artigomedia[i].classList.remove("artigoaparece");
-  }
-    // exibição do tempo novamente na tela, com o delay de 0.3 segundos, para dar tempo do menu deslizar antes
-    //do tempo voltar
-  function artigo() {
-    const tempo = document.getElementById("cronometro");
-    tempo.style.display = "flex";
-  }
-
-  setTimeout(artigo, 300);
-}
-
-
-// Função que muda a classe do submenu trazendo uma animação ou para aparecer ou para sumir
-function abreFecha() {  
+// Muda a classe do submenu, trazendo a animação de aparecer ou de sumir
+function alternaMenu(abrir) {
   const submenu = document.getElementById("menuItens");
-  if (submenu.classList.contains("menusome")) {
-    submenu.classList.add("menuaparece");
-    submenu.classList.remove("menusome");
-  } else {
-    submenu.classList.add("menusome");
-    submenu.classList.remove("menuaparece");
-  }
+  const botao = document.getElementById("menu");
+  submenu.classList.toggle("menuaparece", abrir);
+  submenu.classList.toggle("menusome", !abrir);
+  botao.setAttribute("aria-expanded", String(abrir));
+  // tira o foco do botão, senão o espaço reabriria o menu em vez de iniciar o tempo
+  if (!abrir) document.activeElement.blur();
 }
 
+function abreFecha() {
+  alternaMenu(!menuAberto());
+}
+
+function abreArtigo(id) {
+  fechaArtigo();
+  alternaMenu(false);
+  const artigo = document.getElementById(id);
+  artigo.classList.add("artigoaparece");
+  artigo.classList.remove("artigosome");
+  document.getElementById("cronometro").classList.add("escondido");
+}
+
+// Fecha o artigo que está aberto e mostra o cronometro novamente
+function fechaArtigo() {
+  document.querySelectorAll(".artigoaparece").forEach((artigo) => {
+    artigo.classList.add("artigosome");
+    artigo.classList.remove("artigoaparece");
+  });
+  document.getElementById("cronometro").classList.remove("escondido");
+  document.activeElement.blur();
+}
+
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") return;
+  if (menuAberto()) alternaMenu(false);
+  else if (artigoAberto()) fechaArtigo();
+});

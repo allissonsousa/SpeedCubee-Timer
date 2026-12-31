@@ -1,28 +1,29 @@
-//Esse código entrega uma sequencia aleatoria de 12 simbolos, podendo conter o número 2 ou uma aspas simples 
-//significando q o movimento deve ser antiorario. Nem uma letra deve repetir em sequencia
+//Esse código gera uma sequencia aleatoria de 16 movimentos. Cada letra pode vir com o número 2 (giro duplo)
+//ou com uma aspas simples (movimento antiorario).
+//Uma letra nunca repete em sequencia, e movimentos do mesmo eixo (ex: R L R) tambem não,
+//pois o terceiro poderia anular o primeiro.
 
+const TOTAL_MOVIMENTOS = 16;
+const EIXOS = { R: "x", L: "x", U: "y", D: "y", F: "z", B: "z" };
+const MODIFICADORES = ["", "'", "2"];
 
-function ordem() {
-    let cont = 0
-    listaFinal = []
-    ultimaLetra = ''
-    while (cont < 16) {
-        const lista1 = [" R ", " L ", " F ", " D ", " B ", " U "]    //lista de letras
-        const lista2 = ["", "´ ", "2 "]                              //lista de possiveis pares para a letra
-        let item1 = lista1[Math.floor(Math.random() * lista1.length)]
-        let item2 = lista2[Math.floor(Math.random() * lista2.length)]       //seleciona uma letra e um simbolo
-        let itemFinal = item1 + item2
-        if (listaFinal.length == 0) {
-            listaFinal.push(itemFinal)
-            ultimaLetra = item1
-            cont += 1
-        } else if (ultimaLetra != itemFinal && ultimaLetra != item1) {
-            listaFinal.push(itemFinal)
-            cont += 1
-        }
-        ultimaLetra = item1
-    }
-
-    document.getElementById("random").textContent = listaFinal
+function sortear(lista) {
+  return lista[Math.floor(Math.random() * lista.length)];
 }
 
+function gerarSequencia() {
+  const letras = [];
+  while (letras.length < TOTAL_MOVIMENTOS) {
+    const letra = sortear(Object.keys(EIXOS));
+    const ultima = letras[letras.length - 1];
+    const penultima = letras[letras.length - 2];
+    const tresNoMesmoEixo =
+      EIXOS[letra] === EIXOS[ultima] && EIXOS[letra] === EIXOS[penultima];
+    if (letra !== ultima && !tresNoMesmoEixo) letras.push(letra);
+  }
+  return letras.map((letra) => letra + sortear(MODIFICADORES));
+}
+
+function ordem() {
+  document.getElementById("random").textContent = gerarSequencia().join(" ");
+}
